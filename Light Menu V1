@@ -1,0 +1,629 @@
+-- Light Menu V1
+-- LocalScript in StarterPlayer > StarterPlayerScripts
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
+
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+player.CharacterAdded:Connect(function(char)
+	character = char
+	humanoid = char:WaitForChild("Humanoid")
+	rootPart = char:WaitForChild("HumanoidRootPart")
+end)
+
+local flying = false
+local flySpeed = 50
+local bodyVelocity
+local bodyGyro
+local flyConnection
+
+local tagsEnabled = false
+local showDistance = true
+local trackedTags = {}
+
+local infiniteJumpEnabled = false
+local noclipEnabled = false
+
+local keys = {
+	W = false,
+	A = false,
+	S = false,
+	D = false,
+	Space = false,
+	Shift = false
+}
+
+local function updateCharacterReferences()
+	if not character or not character.Parent then
+		character = player.Character or player.CharacterAdded:Wait()
+	end
+	if not humanoid or not humanoid.Parent then
+		humanoid = character:WaitForChild("Humanoid")
+	end
+	if not rootPart or not rootPart.Parent then
+		rootPart = character:WaitForChild("HumanoidRootPart")
+	end
+end
+
+local COLORS = {
+	Panel = Color3.fromRGB(7, 16, 28),
+	Top = Color3.fromRGB(8, 19, 31),
+	AccentDark = Color3.fromRGB(25, 55, 115),
+	Text = Color3.fromRGB(220, 232, 255),
+	SubText = Color3.fromRGB(130, 155, 190),
+	Line = Color3.fromRGB(18, 48, 92),
+	Button = Color3.fromRGB(10, 24, 40),
+	ButtonHover = Color3.fromRGB(14, 31, 52)
+}
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "LightMenuV1"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 320, 0, 340)
+mainFrame.Position = UDim2.new(0.5, -160, 0.5, -170)
+mainFrame.BackgroundColor3 = COLORS.Panel
+mainFrame.BorderSizePixel = 0
+mainFrame.Parent = screenGui
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = COLORS.Line
+stroke.Thickness = 1
+stroke.Parent = mainFrame
+
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 46)
+titleBar.BackgroundColor3 = COLORS.Top
+titleBar.BorderSizePixel = 0
+titleBar.Parent = mainFrame
+
+local glowLine = Instance.new("Frame")
+glowLine.Size = UDim2.new(1, 0, 0, 2)
+glowLine.Position = UDim2.new(0, 0, 0, 46)
+glowLine.BackgroundColor3 = COLORS.Line
+glowLine.BorderSizePixel = 0
+glowLine.Parent = mainFrame
+
+local title = Instance.new("TextLabel")
+title.BackgroundTransparency = 1
+title.Size = UDim2.new(1, -60, 1, 0)
+title.Position = UDim2.new(0, 14, 0, 0)
+title.Text = "Light Menu V1"
+title.TextColor3 = COLORS.Text
+title.TextSize = 18
+title.Font = Enum.Font.GothamBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = titleBar
+
+local minimizeButton = Instance.new("TextButton")
+minimizeButton.Size = UDim2.new(0, 32, 0, 26)
+minimizeButton.Position = UDim2.new(1, -42, 0.5, -13)
+minimizeButton.BackgroundColor3 = COLORS.Button
+minimizeButton.Text = "—"
+minimizeButton.TextColor3 = COLORS.Text
+minimizeButton.TextSize = 18
+minimizeButton.Font = Enum.Font.GothamBold
+minimizeButton.BorderSizePixel = 0
+minimizeButton.Parent = titleBar
+
+local miniStroke = Instance.new("UIStroke")
+miniStroke.Color = COLORS.Line
+miniStroke.Thickness = 1
+miniStroke.Parent = minimizeButton
+
+local headerLabel = Instance.new("TextLabel")
+headerLabel.BackgroundTransparency = 1
+headerLabel.Size = UDim2.new(1, -24, 0, 20)
+headerLabel.Position = UDim2.new(0, 12, 0, 56)
+headerLabel.Text = "Movement Tools"
+headerLabel.TextColor3 = COLORS.Text
+headerLabel.TextSize = 14
+headerLabel.Font = Enum.Font.GothamBold
+headerLabel.TextXAlignment = Enum.TextXAlignment.Left
+headerLabel.Parent = mainFrame
+
+local flyButton = Instance.new("TextButton")
+flyButton.Size = UDim2.new(1, -24, 0, 36)
+flyButton.Position = UDim2.new(0, 12, 0, 84)
+flyButton.BackgroundColor3 = COLORS.Button
+flyButton.Text = "Fly: OFF"
+flyButton.TextColor3 = COLORS.Text
+flyButton.TextSize = 14
+flyButton.Font = Enum.Font.GothamSemibold
+flyButton.BorderSizePixel = 0
+flyButton.Parent = mainFrame
+
+local flyStroke = Instance.new("UIStroke")
+flyStroke.Color = COLORS.Line
+flyStroke.Thickness = 1
+flyStroke.Parent = flyButton
+
+local speedLabel = Instance.new("TextLabel")
+speedLabel.BackgroundTransparency = 1
+speedLabel.Size = UDim2.new(1, -24, 0, 20)
+speedLabel.Position = UDim2.new(0, 12, 0, 126)
+speedLabel.Text = "Flight Speed: 50"
+speedLabel.TextColor3 = COLORS.SubText
+speedLabel.TextSize = 13
+speedLabel.Font = Enum.Font.Gotham
+speedLabel.TextXAlignment = Enum.TextXAlignment.Left
+speedLabel.Parent = mainFrame
+
+local minusButton = Instance.new("TextButton")
+minusButton.Size = UDim2.new(0.48, -2, 0, 30)
+minusButton.Position = UDim2.new(0, 12, 0, 150)
+minusButton.BackgroundColor3 = COLORS.Button
+minusButton.Text = "- Speed"
+minusButton.TextColor3 = COLORS.Text
+minusButton.TextSize = 13
+minusButton.Font = Enum.Font.GothamSemibold
+minusButton.BorderSizePixel = 0
+minusButton.Parent = mainFrame
+
+local minusStroke = Instance.new("UIStroke")
+minusStroke.Color = COLORS.Line
+minusStroke.Thickness = 1
+minusStroke.Parent = minusButton
+
+local plusButton = Instance.new("TextButton")
+plusButton.Size = UDim2.new(0.48, -2, 0, 30)
+plusButton.Position = UDim2.new(0.52, 0, 0, 150)
+plusButton.BackgroundColor3 = COLORS.Button
+plusButton.Text = "+ Speed"
+plusButton.TextColor3 = COLORS.Text
+plusButton.TextSize = 13
+plusButton.Font = Enum.Font.GothamSemibold
+plusButton.BorderSizePixel = 0
+plusButton.Parent = mainFrame
+
+local plusStroke = Instance.new("UIStroke")
+plusStroke.Color = COLORS.Line
+plusStroke.Thickness = 1
+plusStroke.Parent = plusButton
+
+local tagsButton = Instance.new("TextButton")
+tagsButton.Size = UDim2.new(1, -24, 0, 30)
+tagsButton.Position = UDim2.new(0, 12, 0, 190)
+tagsButton.BackgroundColor3 = COLORS.Button
+tagsButton.Text = "Tags: OFF"
+tagsButton.TextColor3 = COLORS.Text
+tagsButton.TextSize = 13
+tagsButton.Font = Enum.Font.GothamSemibold
+tagsButton.BorderSizePixel = 0
+tagsButton.Parent = mainFrame
+
+local tagsStroke = Instance.new("UIStroke")
+tagsStroke.Color = COLORS.Line
+tagsStroke.Thickness = 1
+tagsStroke.Parent = tagsButton
+
+local jumpButton = Instance.new("TextButton")
+jumpButton.Size = UDim2.new(1, -24, 0, 30)
+jumpButton.Position = UDim2.new(0, 12, 0, 228)
+jumpButton.BackgroundColor3 = COLORS.Button
+jumpButton.Text = "Infinite Jump: OFF"
+jumpButton.TextColor3 = COLORS.Text
+jumpButton.TextSize = 13
+jumpButton.Font = Enum.Font.GothamSemibold
+jumpButton.BorderSizePixel = 0
+jumpButton.Parent = mainFrame
+
+local jumpStroke = Instance.new("UIStroke")
+jumpStroke.Color = COLORS.Line
+jumpStroke.Thickness = 1
+jumpStroke.Parent = jumpButton
+
+local noclipButton = Instance.new("TextButton")
+noclipButton.Size = UDim2.new(1, -24, 0, 30)
+noclipButton.Position = UDim2.new(0, 12, 0, 266)
+noclipButton.BackgroundColor3 = COLORS.Button
+noclipButton.Text = "Noclip: OFF"
+noclipButton.TextColor3 = COLORS.Text
+noclipButton.TextSize = 13
+noclipButton.Font = Enum.Font.GothamSemibold
+noclipButton.BorderSizePixel = 0
+noclipButton.Parent = mainFrame
+
+local noclipStroke = Instance.new("UIStroke")
+noclipStroke.Color = COLORS.Line
+noclipStroke.Thickness = 1
+noclipStroke.Parent = noclipButton
+
+local infoLabel = Instance.new("TextLabel")
+infoLabel.BackgroundTransparency = 1
+infoLabel.Size = UDim2.new(1, -24, 0, 18)
+infoLabel.Position = UDim2.new(0, 12, 1, -24)
+infoLabel.Text = "WASD move  |  Space up  |  Shift down"
+infoLabel.TextColor3 = COLORS.SubText
+infoLabel.TextSize = 11
+infoLabel.Font = Enum.Font.Gotham
+infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+infoLabel.Parent = mainFrame
+
+local function styleHover(button, stateFunc)
+	button.MouseEnter:Connect(function()
+		button.BackgroundColor3 = COLORS.ButtonHover
+	end)
+	button.MouseLeave:Connect(function()
+		if stateFunc and stateFunc() then
+			button.BackgroundColor3 = COLORS.AccentDark
+		else
+			button.BackgroundColor3 = COLORS.Button
+		end
+	end)
+end
+
+styleHover(flyButton, function() return flying end)
+styleHover(tagsButton, function() return tagsEnabled end)
+styleHover(jumpButton, function() return infiniteJumpEnabled end)
+styleHover(noclipButton, function() return noclipEnabled end)
+styleHover(minusButton)
+styleHover(plusButton)
+styleHover(minimizeButton)
+
+local dragging = false
+local dragInput
+local dragStart
+local startPos
+local minimized = false
+local normalSize = mainFrame.Size
+
+titleBar.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		dragStart = input.Position
+		startPos = mainFrame.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+
+titleBar.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement then
+		dragInput = input
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and input == dragInput then
+		local delta = input.Position - dragStart
+		mainFrame.Position = UDim2.new(
+			startPos.X.Scale,
+			startPos.X.Offset + delta.X,
+			startPos.Y.Scale,
+			startPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+minimizeButton.MouseButton1Click:Connect(function()
+	minimized = not minimized
+	local visible = not minimized
+
+	if minimized then
+		mainFrame.Size = UDim2.new(0, 320, 0, 46)
+	else
+		mainFrame.Size = normalSize
+	end
+
+	headerLabel.Visible = visible
+	flyButton.Visible = visible
+	speedLabel.Visible = visible
+	minusButton.Visible = visible
+	plusButton.Visible = visible
+	tagsButton.Visible = visible
+	jumpButton.Visible = visible
+	noclipButton.Visible = visible
+	infoLabel.Visible = visible
+	glowLine.Visible = visible
+end)
+
+local function stopFlying()
+	flying = false
+	flyButton.Text = "Fly: OFF"
+	flyButton.BackgroundColor3 = COLORS.Button
+
+	if flyConnection then
+		flyConnection:Disconnect()
+		flyConnection = nil
+	end
+	if bodyVelocity then
+		bodyVelocity:Destroy()
+		bodyVelocity = nil
+	end
+	if bodyGyro then
+		bodyGyro:Destroy()
+		bodyGyro = nil
+	end
+	if humanoid then
+		humanoid.PlatformStand = false
+	end
+end
+
+local function startFlying()
+	updateCharacterReferences()
+	if not humanoid or not rootPart then return end
+
+	flying = true
+	flyButton.Text = "Fly: ON"
+	flyButton.BackgroundColor3 = COLORS.AccentDark
+
+	bodyVelocity = Instance.new("BodyVelocity")
+	bodyVelocity.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+	bodyVelocity.Velocity = Vector3.zero
+	bodyVelocity.Parent = rootPart
+
+	bodyGyro = Instance.new("BodyGyro")
+	bodyGyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+	bodyGyro.P = 10000
+	bodyGyro.CFrame = rootPart.CFrame
+	bodyGyro.Parent = rootPart
+
+	humanoid.PlatformStand = true
+
+	flyConnection = RunService.RenderStepped:Connect(function()
+		updateCharacterReferences()
+
+		if not flying or not rootPart or not camera then
+			stopFlying()
+			return
+		end
+
+		local moveDirection = Vector3.zero
+		if keys.W then moveDirection += camera.CFrame.LookVector end
+		if keys.S then moveDirection -= camera.CFrame.LookVector end
+		if keys.A then moveDirection -= camera.CFrame.RightVector end
+		if keys.D then moveDirection += camera.CFrame.RightVector end
+		if keys.Space then moveDirection += Vector3.new(0, 1, 0) end
+		if keys.Shift then moveDirection -= Vector3.new(0, 1, 0) end
+
+		if moveDirection.Magnitude > 0 then
+			moveDirection = moveDirection.Unit
+		end
+
+		bodyVelocity.Velocity = moveDirection * flySpeed
+		bodyGyro.CFrame = camera.CFrame
+	end)
+end
+
+flyButton.MouseButton1Click:Connect(function()
+	if flying then
+		stopFlying()
+	else
+		startFlying()
+	end
+end)
+
+plusButton.MouseButton1Click:Connect(function()
+	flySpeed += 10
+	if flySpeed > 200 then flySpeed = 200 end
+	speedLabel.Text = "Flight Speed: " .. flySpeed
+end)
+
+minusButton.MouseButton1Click:Connect(function()
+	flySpeed -= 10
+	if flySpeed < 10 then flySpeed = 10 end
+	speedLabel.Text = "Flight Speed: " .. flySpeed
+end)
+
+local function removeTag(targetPlayer)
+	local data = trackedTags[targetPlayer]
+	if data and data.billboard then
+		data.billboard:Destroy()
+	end
+	trackedTags[targetPlayer] = nil
+end
+
+local function createTag(targetPlayer, targetCharacter)
+	if targetPlayer == player then return end
+	if not targetCharacter then return end
+
+	local head = targetCharacter:FindFirstChild("Head")
+	local hrp = targetCharacter:FindFirstChild("HumanoidRootPart")
+	local hum = targetCharacter:FindFirstChildOfClass("Humanoid")
+	if not head or not hrp or not hum then return end
+
+	removeTag(targetPlayer)
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "LightTag"
+	billboard.Size = UDim2.new(0, 105, 0, 26)
+	billboard.StudsOffset = Vector3.new(0, 3.8, 0)
+	billboard.AlwaysOnTop = true
+	billboard.MaxDistance = 220
+	billboard.Adornee = head
+	billboard.Parent = playerGui
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.new(1, 0, 1, 0)
+	bg.BackgroundColor3 = COLORS.Top
+	bg.BackgroundTransparency = 0.2
+	bg.BorderSizePixel = 0
+	bg.Parent = billboard
+
+	local bgStroke = Instance.new("UIStroke")
+	bgStroke.Color = COLORS.Line
+	bgStroke.Thickness = 1
+	bgStroke.Parent = bg
+
+	local nameLabel = Instance.new("TextLabel")
+	nameLabel.BackgroundTransparency = 1
+	nameLabel.Size = UDim2.new(1, -6, 0.55, 0)
+	nameLabel.Position = UDim2.new(0, 3, 0, 0)
+	nameLabel.Text = targetPlayer.DisplayName
+	nameLabel.TextColor3 = COLORS.Text
+	nameLabel.TextSize = 10
+	nameLabel.Font = Enum.Font.GothamBold
+	nameLabel.TextWrapped = true
+	nameLabel.Parent = bg
+
+	local distanceLabel = Instance.new("TextLabel")
+	distanceLabel.BackgroundTransparency = 1
+	distanceLabel.Size = UDim2.new(1, -6, 0.45, 0)
+	distanceLabel.Position = UDim2.new(0, 3, 0.5, 0)
+	distanceLabel.Text = "0 studs"
+	distanceLabel.TextColor3 = COLORS.SubText
+	distanceLabel.TextSize = 9
+	distanceLabel.Font = Enum.Font.Gotham
+	distanceLabel.Parent = bg
+
+	trackedTags[targetPlayer] = {
+		character = targetCharacter,
+		billboard = billboard,
+		distanceLabel = distanceLabel
+	}
+end
+
+local function setTagsEnabled(state)
+	tagsEnabled = state
+	tagsButton.Text = state and "Tags: ON" or "Tags: OFF"
+	tagsButton.BackgroundColor3 = state and COLORS.AccentDark or COLORS.Button
+
+	if not state then
+		for targetPlayer in pairs(trackedTags) do
+			removeTag(targetPlayer)
+		end
+	else
+		for _, otherPlayer in ipairs(Players:GetPlayers()) do
+			if otherPlayer ~= player and otherPlayer.Character then
+				createTag(otherPlayer, otherPlayer.Character)
+			end
+		end
+	end
+end
+
+tagsButton.MouseButton1Click:Connect(function()
+	setTagsEnabled(not tagsEnabled)
+end)
+
+local function setInfiniteJump(state)
+	infiniteJumpEnabled = state
+	jumpButton.Text = state and "Infinite Jump: ON" or "Infinite Jump: OFF"
+	jumpButton.BackgroundColor3 = state and COLORS.AccentDark or COLORS.Button
+end
+
+jumpButton.MouseButton1Click:Connect(function()
+	setInfiniteJump(not infiniteJumpEnabled)
+end)
+
+local function setNoclip(state)
+	noclipEnabled = state
+	noclipButton.Text = state and "Noclip: ON" or "Noclip: OFF"
+	noclipButton.BackgroundColor3 = state and COLORS.AccentDark or COLORS.Button
+end
+
+noclipButton.MouseButton1Click:Connect(function()
+	setNoclip(not noclipEnabled)
+end)
+
+for _, otherPlayer in ipairs(Players:GetPlayers()) do
+	if otherPlayer ~= player then
+		otherPlayer.CharacterAdded:Connect(function(newCharacter)
+			task.wait(0.2)
+			if tagsEnabled then
+				createTag(otherPlayer, newCharacter)
+			end
+		end)
+
+		otherPlayer.CharacterRemoving:Connect(function()
+			removeTag(otherPlayer)
+		end)
+	end
+end
+
+Players.PlayerAdded:Connect(function(otherPlayer)
+	if otherPlayer == player then return end
+
+	otherPlayer.CharacterAdded:Connect(function(newCharacter)
+		task.wait(0.2)
+		if tagsEnabled then
+			createTag(otherPlayer, newCharacter)
+		end
+	end)
+
+	otherPlayer.CharacterRemoving:Connect(function()
+		removeTag(otherPlayer)
+	end)
+end)
+
+Players.PlayerRemoving:Connect(function(otherPlayer)
+	removeTag(otherPlayer)
+end)
+
+RunService.RenderStepped:Connect(function()
+	updateCharacterReferences()
+
+	if noclipEnabled and character then
+		for _, part in ipairs(character:GetDescendants()) do
+			if part:IsA("BasePart") and part.CanCollide then
+				part.CanCollide = false
+			end
+		end
+	end
+
+	if tagsEnabled and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+		local myRoot = player.Character.HumanoidRootPart
+
+		for targetPlayer, data in pairs(trackedTags) do
+			local targetCharacter = targetPlayer.Character
+			if not targetCharacter or not targetCharacter.Parent then
+				removeTag(targetPlayer)
+			else
+				local currentHRP = targetCharacter:FindFirstChild("HumanoidRootPart")
+				local currentHead = targetCharacter:FindFirstChild("Head")
+				local currentHum = targetCharacter:FindFirstChildOfClass("Humanoid")
+
+				if not currentHRP or not currentHead or not currentHum or currentHum.Health <= 0 then
+					removeTag(targetPlayer)
+				else
+					local distance = (currentHRP.Position - myRoot.Position).Magnitude
+					data.distanceLabel.Text = showDistance and (math.floor(distance) .. " studs") or ""
+					local _, onScreen = camera:WorldToViewportPoint(currentHead.Position)
+					data.billboard.Enabled = onScreen and distance <= 220
+				end
+			end
+		end
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+
+	if input.KeyCode == Enum.KeyCode.W then keys.W = true end
+	if input.KeyCode == Enum.KeyCode.A then keys.A = true end
+	if input.KeyCode == Enum.KeyCode.S then keys.S = true end
+	if input.KeyCode == Enum.KeyCode.D then keys.D = true end
+	if input.KeyCode == Enum.KeyCode.Space then
+		keys.Space = true
+		if infiniteJumpEnabled and humanoid then
+			humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+		end
+	end
+	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		keys.Shift = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.W then keys.W = false end
+	if input.KeyCode == Enum.KeyCode.A then keys.A = false end
+	if input.KeyCode == Enum.KeyCode.S then keys.S = false end
+	if input.KeyCode == Enum.KeyCode.D then keys.D = false end
+	if input.KeyCode == Enum.KeyCode.Space then keys.Space = false end
+	if input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift then
+		keys.Shift = false
+	end
+end)
